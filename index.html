@@ -30,7 +30,7 @@ canvas{display:block;width:100%;height:100%}
 </head>
 <body>
 <div id="hud">
-<div id="position">P6</div><div id="weather">RAIN • INTERMEDIOS</div>
+<div id="position">P6</div><div id="weather">RAIN • INTERMEDIOS • V3</div>
 <div id="lap">LAP 1 / 5<br><span id="time">00:00.0</span></div>
 <div id="speedbox"><div id="speed">0</div><div id="readout">km/h · N</div></div>
 </div>
@@ -52,7 +52,7 @@ import {UnrealBloomPass} from 'three/addons/postprocessing/UnrealBloomPass.js';
 const $=id=>document.getElementById(id);
 const scene=new THREE.Scene();
 scene.background=new THREE.Color(0x879ba5);
-scene.fog=new THREE.FogExp2(0x879ba5,.0028);
+scene.fog=new THREE.FogExp2(0x879ba5,.0032);
 const camera=new THREE.PerspectiveCamera(66,innerWidth/innerHeight,.1,1200);
 camera.position.set(0,3.15,8.6);
 const renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'});
@@ -76,49 +76,61 @@ road.rotation.x=-Math.PI/2;road.position.set(0,-.035,-560);road.receiveShadow=tr
 const ground=new THREE.Mesh(new THREE.PlaneGeometry(700,1600),new THREE.MeshStandardMaterial({color:0x254c30,roughness:1}));
 ground.rotation.x=-Math.PI/2;ground.position.set(0,-.13,-560);scene.add(ground);
 
-// Solo las lineas de la pista usan el ciclo de 198, porque son identicas
-const moving=new THREE.Group();scene.add(moving);
-const white=new THREE.MeshStandardMaterial({color:0xe7e8e5});
-const red=new THREE.MeshStandardMaterial({color:0xc51c24});
-for(let z=10;z>-1400;z-=5.5){
- for(const s of[-1,1]){
-  const curb=new THREE.Mesh(new THREE.BoxGeometry(.65,.13,5.5),Math.floor(-z/5.5)%2?white:red);
-  curb.position.set(s*8.35,.015,z);moving.add(curb);
- }
-}
-for(let z=10;z>-1400;z-=18){
- const dash=new THREE.Mesh(new THREE.BoxGeometry(.19,.025,8),white);
- dash.position.set(0,.006,z);moving.add(dash);
-}
-
-// Bosque en pedazos: cada pedazo se recicla hasta el fondo, sin brincos
-const CHUNK=220,CHUNKS=6,TREES_PER_CHUNK=140;
+// TODO va en pedazos que se reciclan al fondo. Nada brinca junto.
+const CHUNK=198,CHUNKS=7,TREES=120;
 const chunks=[];
 const dummy=new THREE.Object3D();
+const whiteMat=new THREE.MeshStandardMaterial({color:0xe7e8e5});
+const redMat=new THREE.MeshStandardMaterial({color:0xc51c24});
+const curbGeo=new THREE.BoxGeometry(.65,.13,5.5);
+const dashGeo=new THREE.BoxGeometry(.19,.025,8);
 const trunkGeo=new THREE.CylinderGeometry(.16,.29,3.7,6);
 const trunkMat=new THREE.MeshStandardMaterial({color:0x38291f});
 const crownGeos=[0,1,2,3].map(i=>new THREE.ConeGeometry(2.5-i*.42,4.2-i*.47,8));
 const crownMats=[0x245b43,0x2c7050,0x39805b,0x4b9067].map(c=>new THREE.MeshStandardMaterial({color:c,flatShading:true}));
 const mountainMat=new THREE.MeshStandardMaterial({color:0x5d746e,flatShading:true});
+function instanced(geo,mat,count){
+ const m=new THREE.InstancedMesh(geo,mat,count);
+ m.frustumCulled=false;
+ return m;
+}
 for(let c=0;c<CHUNKS;c++){
  const chunk=new THREE.Group();
  chunk.position.z=-c*CHUNK;
- const trunk=new THREE.InstancedMesh(trunkGeo,trunkMat,TREES_PER_CHUNK);
- trunk.frustumCulled=false;
- const crowns=crownGeos.map((g,i)=>{
-  const m=new THREE.InstancedMesh(g,crownMats[i],TREES_PER_CHUNK);
-  m.frustumCulled=false;
-  return m;
- });
- for(let i=0;i<TREES_PER_CHUNK;i++){
+ // Bordes rojo/blanco: 36 tramos por pedazo, 18 de cada color por lado
+ const curbsW=instanced(curbGeo,whiteMat,36);
+ const curbsR=instanced(curbGeo,redMat,36);
+ let iw=0,ir=0;
+ for(let k=0;k<36;k++){
+  for(const s of[-1,1]){
+   dummy.position.set(s*8.35,.015,10-k*5.5);
+   dummy.rotation.set(0,0,0);dummy.scale.setScalar(1);dummy.updateMatrix();
+   if(k%2===0)curbsW.setMatrixAt(iw++,dummy.matrix);
+   else curbsR.setMatrixAt(ir++,dummy.matrix);
+  }
+ }
+ chunk.add(curbsW,curbsR);
+ // Lineas del centro: 11 por pedazo
+ const dashes=instanced(dashGeo,whiteMat,11);
+ for(let k=0;k<11;k++){
+  dummy.position.set(0,.006,10-k*18);
+  dummy.rotation.set(0,0,0);dummy.scale.setScalar(1);dummy.updateMatrix();
+  dashes.setMatrixAt(k,dummy.matrix);
+ }
+ chunk.add(dashes);
+ // Arboles
+ const trunk=instanced(trunkGeo,trunkMat,TREES);
+ const crowns=crownGeos.map((g,i)=>instanced(g,crownMats[i],TREES));
+ for(let i=0;i<TREES;i++){
   const x=(i%2?1:-1)*(12+Math.random()*78);
-  const z=20-Math.random()*CHUNK;
+  const z=18-Math.random()*CHUNK;
   const s=.75+Math.random()*1.65,rot=Math.random()*6.28;
   const put=(m,y)=>{dummy.position.set(x,y*s,z);dummy.rotation.set(0,rot,0);dummy.scale.setScalar(s);dummy.updateMatrix();m.setMatrixAt(i,dummy.matrix)};
   put(trunk,1.85);put(crowns[0],4.2);put(crowns[1],5.55);put(crowns[2],6.8);put(crowns[3],8);
  }
  chunk.add(trunk,...crowns);
- for(let i=0;i<6;i++){
+ // Montanas
+ for(let i=0;i<5;i++){
   const h=22+Math.random()*65;
   const m=new THREE.Mesh(new THREE.ConeGeometry(35+Math.random()*55,h,5),mountainMat);
   m.position.set((i%2?1:-1)*(115+Math.random()*150),h*.48,-Math.random()*CHUNK);
@@ -127,7 +139,6 @@ for(let c=0;c<CHUNKS;c++){
  scene.add(chunk);
  chunks.push(chunk);
 }
-
 function makeCar(color){
  const g=new THREE.Group();
  const paint=new THREE.MeshPhysicalMaterial({color,metalness:.6,roughness:.25,clearcoat:.9});
@@ -184,7 +195,7 @@ function bind(id,key){
  el.addEventListener('contextmenu',e=>e.preventDefault());
 }
 bind('left','left');bind('right','right');bind('gas','gas');bind('brake','brake');
-let speed=0,steer=0,travel=0,elapsed=0;
+let speed=0,steer=0,elapsed=0;
 const clock=new THREE.Clock();
 function animate(){
  requestAnimationFrame(animate);
@@ -198,8 +209,6 @@ function animate(){
  player.rotation.z=-steer*.045;player.rotation.y=-steer*.055;
  playerObj.wheels.forEach(w=>w.rotation.x+=speed*dt*.55);
  const dz=speed*dt*.78;
- travel+=dz;
- moving.position.z=travel%198;
  for(const chunk of chunks){
   chunk.position.z+=dz;
   if(chunk.position.z>CHUNK)chunk.position.z-=CHUNK*CHUNKS;
@@ -207,7 +216,7 @@ function animate(){
  let pos=1;
  rivals.forEach((r,i)=>{
   r.z+=(speed*.78-r.base)*dt;
-  if(r.z>18)r.z=-245-i*23;
+  if(r.z>18)r.z=-420-i*30;
   if(r.z<-5)pos++;
   r.car.group.position.z=r.z;
   r.car.group.position.x=(i%2?2.7:-2.7)+Math.sin(elapsed*.55+r.phase)*.38;
