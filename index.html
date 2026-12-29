@@ -15,7 +15,7 @@ canvas{display:block;width:100%;height:100%}
 #speed{font-size:56px;font-weight:900;line-height:.95}
 #readout{font-size:13px}
 #lap{position:absolute;right:16px;top:14px;font-size:13px;text-align:right}
-#controls{position:fixed;left:0;right:0;bottom:14px;display:flex;justify-content:space-between;align-items:end;padding:0 14px;pointer-events:none;z-index:3}
+#controls{position:fixed;left:0;right:0;bottom:14px;display:none;justify-content:space-between;align-items:end;padding:0 14px;pointer-events:none;z-index:3}
 .cluster{display:flex;gap:10px;pointer-events:auto}
 #pedals{display:flex;gap:9px;pointer-events:auto}
 .ctrl{width:66px;height:66px;border:1px solid #ffffff55;border-radius:18px;background:#10182099;color:#fff;font-size:25px;font-weight:bold;touch-action:none}
@@ -23,6 +23,14 @@ canvas{display:block;width:100%;height:100%}
 #pedals .ctrl{width:72px;height:76px;font-size:13px}
 #brake{background:#8e202099}
 #gas{background:#176a4299}
+#menu{position:fixed;inset:0;z-index:10;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;background:#0b1118cc;color:#fff;text-align:center;padding:20px}
+#menu h1{margin:0;font-size:34px;font-weight:900}
+#menu p{margin:0;opacity:.85}
+#menu .row{display:flex;gap:14px;flex-wrap:wrap;justify-content:center}
+.mode{width:170px;padding:22px 10px;border:1px solid #ffffff44;border-radius:20px;background:#16222e;color:#fff;font-size:20px;font-weight:900;cursor:pointer}
+.mode small{display:block;margin-top:8px;font-size:13px;font-weight:normal;opacity:.8}
+.mode:hover{background:#d71920}
+#hint{position:fixed;left:0;right:0;bottom:16px;z-index:3;display:none;text-align:center;color:#fff;text-shadow:0 2px 7px #000;font-size:14px;pointer-events:none}
 </style>
 <script type="importmap">
 {"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}
@@ -30,7 +38,7 @@ canvas{display:block;width:100%;height:100%}
 </head>
 <body>
 <div id="hud">
-<div id="position">P6</div><div id="weather">RAIN • INTERMEDIOS • V3</div>
+<div id="position">P6</div><div id="weather">RAIN • INTERMEDIOS • V5</div>
 <div id="lap">LAP 1 / 5<br><span id="time">00:00.0</span></div>
 <div id="speedbox"><div id="speed">0</div><div id="readout">km/h · N</div></div>
 </div>
@@ -42,6 +50,15 @@ canvas{display:block;width:100%;height:100%}
 <div id="pedals">
 <button class="ctrl" id="brake">FRENO</button>
 <button class="ctrl" id="gas">GAS</button>
+</div>
+</div>
+<div id="hint"><b>W</b> gas &nbsp; <b>S</b> freno &nbsp; <b>A / D</b> volante</div>
+<div id="menu">
+<h1>🏎️ F1 RAIN</h1>
+<p>¿Cómo vas a jugar?</p>
+<div class="row">
+<button class="mode" id="modeMobile">📱 MÓVIL<small>Botones en pantalla</small></button>
+<button class="mode" id="modePc">💻 PC<small>Teclado WASD</small></button>
 </div>
 </div>
 <script type="module">
@@ -76,28 +93,31 @@ road.rotation.x=-Math.PI/2;road.position.set(0,-.035,-560);road.receiveShadow=tr
 const ground=new THREE.Mesh(new THREE.PlaneGeometry(700,1600),new THREE.MeshStandardMaterial({color:0x254c30,roughness:1}));
 ground.rotation.x=-Math.PI/2;ground.position.set(0,-.13,-560);scene.add(ground);
 
-// TODO va en pedazos que se reciclan al fondo. Nada brinca junto.
-const CHUNK=198,CHUNKS=7,TREES=120;
+const CHUNK=198,CHUNKS=7,TREES=85,LEAFLETS=26;
 const chunks=[];
 const dummy=new THREE.Object3D();
 const whiteMat=new THREE.MeshStandardMaterial({color:0xe7e8e5});
 const redMat=new THREE.MeshStandardMaterial({color:0xc51c24});
 const curbGeo=new THREE.BoxGeometry(.65,.13,5.5);
 const dashGeo=new THREE.BoxGeometry(.19,.025,8);
-const trunkGeo=new THREE.CylinderGeometry(.16,.29,3.7,6);
-const trunkMat=new THREE.MeshStandardMaterial({color:0x38291f});
-const crownGeos=[0,1,2,3].map(i=>new THREE.ConeGeometry(2.5-i*.42,4.2-i*.47,8));
-const crownMats=[0x245b43,0x2c7050,0x39805b,0x4b9067].map(c=>new THREE.MeshStandardMaterial({color:c,flatShading:true}));
+const trunkGeo=new THREE.CylinderGeometry(.12,.36,4.4,9);
+const trunkMat=new THREE.MeshStandardMaterial({color:0x3a2a1e,roughness:1});
+const branchGeo=new THREE.CylinderGeometry(.03,.09,2.4,5);
+const canopyGeo=new THREE.IcosahedronGeometry(1,1);
+const leafGeo=new THREE.IcosahedronGeometry(1,0);
+const leafMat=new THREE.MeshStandardMaterial({roughness:1,flatShading:true});
+const darkLeafColors=[0x173d24,0x1e4d2e,0x245434].map(c=>new THREE.Color(c));
+const leafColors=[0x27633a,0x2f7a45,0x3c8a50,0x4c9a5c,0x5da866,0x6fae5a,0x356b3a].map(c=>new THREE.Color(c));
 const mountainMat=new THREE.MeshStandardMaterial({color:0x5d746e,flatShading:true});
 function instanced(geo,mat,count){
  const m=new THREE.InstancedMesh(geo,mat,count);
  m.frustumCulled=false;
  return m;
 }
+const pick=a=>a[Math.floor(Math.random()*a.length)];
 for(let c=0;c<CHUNKS;c++){
  const chunk=new THREE.Group();
  chunk.position.z=-c*CHUNK;
- // Bordes rojo/blanco: 36 tramos por pedazo, 18 de cada color por lado
  const curbsW=instanced(curbGeo,whiteMat,36);
  const curbsR=instanced(curbGeo,redMat,36);
  let iw=0,ir=0;
@@ -110,7 +130,6 @@ for(let c=0;c<CHUNKS;c++){
   }
  }
  chunk.add(curbsW,curbsR);
- // Lineas del centro: 11 por pedazo
  const dashes=instanced(dashGeo,whiteMat,11);
  for(let k=0;k<11;k++){
   dummy.position.set(0,.006,10-k*18);
@@ -118,18 +137,74 @@ for(let c=0;c<CHUNKS;c++){
   dashes.setMatrixAt(k,dummy.matrix);
  }
  chunk.add(dashes);
- // Arboles
- const trunk=instanced(trunkGeo,trunkMat,TREES);
- const crowns=crownGeos.map((g,i)=>instanced(g,crownMats[i],TREES));
+
+ const trunks=instanced(trunkGeo,trunkMat,TREES);
+ const branches=instanced(branchGeo,trunkMat,TREES*5);
+ const canopy=instanced(canopyGeo,leafMat,TREES*3);
+ const leaflets=instanced(leafGeo,leafMat,TREES*LEAFLETS);
  for(let i=0;i<TREES;i++){
-  const x=(i%2?1:-1)*(12+Math.random()*78);
+  const x=(i%2?1:-1)*(11.5+Math.pow(Math.random(),1.4)*75);
   const z=18-Math.random()*CHUNK;
-  const s=.75+Math.random()*1.65,rot=Math.random()*6.28;
-  const put=(m,y)=>{dummy.position.set(x,y*s,z);dummy.rotation.set(0,rot,0);dummy.scale.setScalar(s);dummy.updateMatrix();m.setMatrixAt(i,dummy.matrix)};
-  put(trunk,1.85);put(crowns[0],4.2);put(crowns[1],5.55);put(crowns[2],6.8);put(crowns[3],8);
+  const s=.85+Math.random()*1.45;
+  const lean=(Math.random()-.5)*.08;
+  dummy.position.set(x,2.2*s,z);
+  dummy.rotation.set(lean,Math.random()*6.28,lean);
+  dummy.scale.set(s,s,s);dummy.updateMatrix();
+  trunks.setMatrixAt(i,dummy.matrix);
+  // Centros de la copa: uno arriba y dos a los lados
+  const centers=[
+   {x:x,y:5.9*s,z:z,r:1.9*s},
+   {x:x-1.25*s,y:4.9*s,z:z+(Math.random()-.5)*s,r:1.35*s},
+   {x:x+1.25*s,y:5.1*s,z:z+(Math.random()-.5)*s,r:1.35*s}
+  ];
+  for(let b=0;b<5;b++){
+   const a=b*1.26+Math.random()*.7;
+   dummy.position.set(x+Math.cos(a)*.8*s,(3.5+Math.random()*1.1)*s,z+Math.sin(a)*.8*s);
+   dummy.rotation.set(Math.sin(a)*.9,a,-Math.cos(a)*.9);
+   dummy.scale.set(s,s,s);dummy.updateMatrix();
+   branches.setMatrixAt(i*5+b,dummy.matrix);
+  }
+  centers.forEach((cen,l)=>{
+   dummy.position.set(cen.x,cen.y,cen.z);
+   dummy.rotation.set(Math.random()*3,Math.random()*3,Math.random()*3);
+   dummy.scale.set(cen.r,cen.r*.85,cen.r);dummy.updateMatrix();
+   canopy.setMatrixAt(i*3+l,dummy.matrix);
+   canopy.setColorAt(i*3+l,pick(darkLeafColors));
+  });
+  // Hojas sueltas sobre la superficie de la copa
+  for(let l=0;l<LEAFLETS;l++){
+   const cen=pick(centers);
+   const theta=Math.random()*6.283;
+   const phi=Math.acos(2*Math.random()-1);
+   const rr=cen.r*(.78+Math.random()*.35);
+   dummy.position.set(
+    cen.x+Math.sin(phi)*Math.cos(theta)*rr,
+    cen.y+Math.cos(phi)*rr*.85,
+    cen.z+Math.sin(phi)*Math.sin(theta)*rr
+   );
+   const ls=(.3+Math.random()*.34)*s;
+   dummy.rotation.set(Math.random()*3,Math.random()*3,Math.random()*3);
+   dummy.scale.set(ls*1.35,ls*.55,ls);dummy.updateMatrix();
+   leaflets.setMatrixAt(i*LEAFLETS+l,dummy.matrix);
+   leaflets.setColorAt(i*LEAFLETS+l,pick(leafColors));
+  }
  }
- chunk.add(trunk,...crowns);
- // Montanas
+ if(canopy.instanceColor)canopy.instanceColor.needsUpdate=true;
+ if(leaflets.instanceColor)leaflets.instanceColor.needsUpdate=true;
+ chunk.add(trunks,branches,canopy,leaflets);
+ // Arbustos bajitos junto a la pista
+ const bushes=instanced(leafGeo,leafMat,70);
+ for(let i=0;i<70;i++){
+  const s=.45+Math.random()*.8;
+  dummy.position.set((i%2?1:-1)*(9.6+Math.random()*5),s*.55,18-Math.random()*CHUNK);
+  dummy.rotation.set(Math.random()*3,Math.random()*3,Math.random()*3);
+  dummy.scale.set(s*1.4,s*.75,s);dummy.updateMatrix();
+  bushes.setMatrixAt(i,dummy.matrix);
+  bushes.setColorAt(i,pick(leafColors));
+ }
+ if(bushes.instanceColor)bashesNeedsUpdate(bushes);
+ function bashesNeedsUpdate(m){if(m.instanceColor)m.instanceColor.needsUpdate=true;}
+ chunk.add(bushes);
  for(let i=0;i<5;i++){
   const h=22+Math.random()*65;
   const m=new THREE.Mesh(new THREE.ConeGeometry(35+Math.random()*55,h,5),mountainMat);
@@ -184,6 +259,9 @@ const rainGeo=new THREE.BufferGeometry();
 rainGeo.setAttribute('position',new THREE.BufferAttribute(rainPos,3));
 scene.add(new THREE.Points(rainGeo,new THREE.PointsMaterial({color:0xd9ecf7,size:.105,transparent:true,opacity:.72,depthWrite:false})));
 const input={left:false,right:false,gas:false,brake:false};
+let started=false;
+$('modeMobile').onclick=()=>{started=true;$('menu').style.display='none';$('controls').style.display='flex';};
+$('modePc').onclick=()=>{started=true;$('menu').style.display='none';$('controls').style.display='none';$('hint').style.display='block';};
 function bind(id,key){
  const el=$(id);
  const on=e=>{e.preventDefault();input[key]=true;el.classList.add('down')};
@@ -195,15 +273,20 @@ function bind(id,key){
  el.addEventListener('contextmenu',e=>e.preventDefault());
 }
 bind('left','left');bind('right','right');bind('gas','gas');bind('brake','brake');
+const keys={KeyW:'gas',ArrowUp:'gas',KeyS:'brake',ArrowDown:'brake',KeyA:'left',ArrowLeft:'left',KeyD:'right',ArrowRight:'right'};
+addEventListener('keydown',e=>{const k=keys[e.code];if(k){e.preventDefault();input[k]=true;}});
+addEventListener('keyup',e=>{const k=keys[e.code];if(k){e.preventDefault();input[k]=false;}});
+addEventListener('blur',()=>{input.left=input.right=input.gas=input.brake=false;});
 let speed=0,steer=0,elapsed=0;
 const clock=new THREE.Clock();
 function animate(){
  requestAnimationFrame(animate);
- const dt=Math.min(clock.getDelta(),.04);elapsed+=dt;
- const target=input.gas?88:0;
+ const dt=Math.min(clock.getDelta(),.04);
+ if(started)elapsed+=dt;
+ const target=started&&input.gas?88:0;
  speed+=(target-speed)*dt*(input.gas?.72:.16);
- if(input.brake)speed=Math.max(0,speed-48*dt);
- const steerTarget=(input.left?1:0)-(input.right?1:0);
+ if(started&&input.brake)speed=Math.max(0,speed-48*dt);
+ const steerTarget=started?(input.left?1:0)-(input.right?1:0):0;
  steer+=(steerTarget-steer)*Math.min(1,dt*7);
  player.position.x=THREE.MathUtils.clamp(player.position.x-steer*dt*(1.4+speed*.047),-5.5,5.5);
  player.rotation.z=-steer*.045;player.rotation.y=-steer*.055;
@@ -215,7 +298,7 @@ function animate(){
  }
  let pos=1;
  rivals.forEach((r,i)=>{
-  r.z+=(speed*.78-r.base)*dt;
+  if(started)r.z+=(speed*.78-r.base)*dt;
   if(r.z>18)r.z=-420-i*30;
   if(r.z<-5)pos++;
   r.car.group.position.z=r.z;
