@@ -44,13 +44,11 @@ canvas{display:block;width:100%;height:100%}
 <button class="ctrl" id="gas">GAS</button>
 </div>
 </div>
-
 <script type="module">
 import * as THREE from 'three';
 import {EffectComposer} from 'three/addons/postprocessing/EffectComposer.js';
 import {RenderPass} from 'three/addons/postprocessing/RenderPass.js';
 import {UnrealBloomPass} from 'three/addons/postprocessing/UnrealBloomPass.js';
-
 const $=id=>document.getElementById(id);
 const scene=new THREE.Scene();
 scene.background=new THREE.Color(0x879ba5);
@@ -63,11 +61,9 @@ renderer.setSize(innerWidth,innerHeight);
 renderer.shadowMap.enabled=true;
 renderer.toneMapping=THREE.ACESFilmicToneMapping;
 document.body.prepend(renderer.domElement);
-
 const composer=new EffectComposer(renderer);
 composer.addPass(new RenderPass(scene,camera));
 composer.addPass(new UnrealBloomPass(new THREE.Vector2(innerWidth,innerHeight),.34,.48,.82));
-
 scene.add(new THREE.HemisphereLight(0xc9e5f4,0x243326,1.45));
 const sun=new THREE.DirectionalLight(0xfff4e5,2);
 sun.position.set(-45,75,35);sun.castShadow=true;
@@ -75,22 +71,18 @@ sun.shadow.mapSize.set(2048,2048);
 sun.shadow.camera.left=-65;sun.shadow.camera.right=65;
 sun.shadow.camera.top=75;sun.shadow.camera.bottom=-75;
 scene.add(sun);scene.add(sun.target);
-
-const road=new THREE.Mesh(new THREE.PlaneGeometry(17,1500),
-new THREE.MeshStandardMaterial({color:0x2b3036,roughness:.25,metalness:.2}));
+const road=new THREE.Mesh(new THREE.PlaneGeometry(17,1500),new THREE.MeshStandardMaterial({color:0x2b3036,roughness:.25,metalness:.2}));
 road.rotation.x=-Math.PI/2;road.position.set(0,-.035,-560);road.receiveShadow=true;scene.add(road);
-
-const ground=new THREE.Mesh(new THREE.PlaneGeometry(700,1600),
-new THREE.MeshStandardMaterial({color:0x254c30,roughness:1}));
+const ground=new THREE.Mesh(new THREE.PlaneGeometry(700,1600),new THREE.MeshStandardMaterial({color:0x254c30,roughness:1}));
 ground.rotation.x=-Math.PI/2;ground.position.set(0,-.13,-560);scene.add(ground);
 
+// Solo las lineas de la pista usan el ciclo de 198, porque son identicas
 const moving=new THREE.Group();scene.add(moving);
 const white=new THREE.MeshStandardMaterial({color:0xe7e8e5});
 const red=new THREE.MeshStandardMaterial({color:0xc51c24});
 for(let z=10;z>-1400;z-=5.5){
  for(const s of[-1,1]){
-  const curb=new THREE.Mesh(new THREE.BoxGeometry(.65,.13,5.5),
-  Math.floor(-z/5.5)%2?white:red);
+  const curb=new THREE.Mesh(new THREE.BoxGeometry(.65,.13,5.5),Math.floor(-z/5.5)%2?white:red);
   curb.position.set(s*8.35,.015,z);moving.add(curb);
  }
 }
@@ -99,41 +91,41 @@ for(let z=10;z>-1400;z-=18){
  dash.position.set(0,.006,z);moving.add(dash);
 }
 
-const treeCount=850,dummy=new THREE.Object3D();
-const trunk=new THREE.InstancedMesh(new THREE.CylinderGeometry(.16,.29,3.7,6),
-new THREE.MeshStandardMaterial({color:0x38291f}),treeCount);
-const crowns=[0x245b43,0x2c7050,0x39805b,0x4b9067].map((c,i)=>
-new THREE.InstancedMesh(new THREE.ConeGeometry(2.5-i*.42,4.2-i*.47,8),
-new THREE.MeshStandardMaterial({color:c,flatShading:true}),treeCount));
-const baseTrees=[];
-for(let i=0;i<170;i++){
- baseTrees.push({
-  x:(i%2?1:-1)*(12+Math.random()*78),
-  z:18-Math.random()*198,
-  s:.75+Math.random()*1.65,
-  rot:Math.random()*6.28
+// Bosque en pedazos: cada pedazo se recicla hasta el fondo, sin brincos
+const CHUNK=220,CHUNKS=6,TREES_PER_CHUNK=140;
+const chunks=[];
+const dummy=new THREE.Object3D();
+const trunkGeo=new THREE.CylinderGeometry(.16,.29,3.7,6);
+const trunkMat=new THREE.MeshStandardMaterial({color:0x38291f});
+const crownGeos=[0,1,2,3].map(i=>new THREE.ConeGeometry(2.5-i*.42,4.2-i*.47,8));
+const crownMats=[0x245b43,0x2c7050,0x39805b,0x4b9067].map(c=>new THREE.MeshStandardMaterial({color:c,flatShading:true}));
+const mountainMat=new THREE.MeshStandardMaterial({color:0x5d746e,flatShading:true});
+for(let c=0;c<CHUNKS;c++){
+ const chunk=new THREE.Group();
+ chunk.position.z=-c*CHUNK;
+ const trunk=new THREE.InstancedMesh(trunkGeo,trunkMat,TREES_PER_CHUNK);
+ trunk.frustumCulled=false;
+ const crowns=crownGeos.map((g,i)=>{
+  const m=new THREE.InstancedMesh(g,crownMats[i],TREES_PER_CHUNK);
+  m.frustumCulled=false;
+  return m;
  });
-}
-for(let i=0;i<treeCount;i++){
- const b=baseTrees[i%170];
- const z=b.z-Math.floor(i/170)*198;
- const put=(m,y)=>{dummy.position.set(b.x,y*b.s,z);dummy.rotation.set(0,b.rot,0);
- dummy.scale.setScalar(b.s);dummy.updateMatrix();m.setMatrixAt(i,dummy.matrix)};
- put(trunk,1.85);put(crowns[0],4.2);put(crowns[1],5.55);put(crowns[2],6.8);put(crowns[3],8);
-}
-moving.add(trunk,...crowns);
-
-for(let i=0;i<10;i++){
- const h=22+Math.random()*65;
- const geo=new THREE.ConeGeometry(35+Math.random()*55,h,5);
- const mat=new THREE.MeshStandardMaterial({color:0x5d746e,flatShading:true});
- const x=(i%2?1:-1)*(115+Math.random()*150);
- const z=-Math.random()*198;
- for(let k=0;k<7;k++){
-  const m=new THREE.Mesh(geo,mat);
-  m.position.set(x,h*.48,z-k*198);
-  moving.add(m);
+ for(let i=0;i<TREES_PER_CHUNK;i++){
+  const x=(i%2?1:-1)*(12+Math.random()*78);
+  const z=20-Math.random()*CHUNK;
+  const s=.75+Math.random()*1.65,rot=Math.random()*6.28;
+  const put=(m,y)=>{dummy.position.set(x,y*s,z);dummy.rotation.set(0,rot,0);dummy.scale.setScalar(s);dummy.updateMatrix();m.setMatrixAt(i,dummy.matrix)};
+  put(trunk,1.85);put(crowns[0],4.2);put(crowns[1],5.55);put(crowns[2],6.8);put(crowns[3],8);
  }
+ chunk.add(trunk,...crowns);
+ for(let i=0;i<6;i++){
+  const h=22+Math.random()*65;
+  const m=new THREE.Mesh(new THREE.ConeGeometry(35+Math.random()*55,h,5),mountainMat);
+  m.position.set((i%2?1:-1)*(115+Math.random()*150),h*.48,-Math.random()*CHUNK);
+  chunk.add(m);
+ }
+ scene.add(chunk);
+ chunks.push(chunk);
 }
 
 function makeCar(color){
@@ -141,8 +133,7 @@ function makeCar(color){
  const paint=new THREE.MeshPhysicalMaterial({color,metalness:.6,roughness:.25,clearcoat:.9});
  const carbon=new THREE.MeshStandardMaterial({color:0x101316,roughness:.4});
  const tire=new THREE.MeshStandardMaterial({color:0x080a0c,roughness:.9});
- const add=(geo,mat,x,y,z)=>{const o=new THREE.Mesh(geo,mat);o.position.set(x,y,z);
- o.castShadow=true;g.add(o);return o};
+ const add=(geo,mat,x,y,z)=>{const o=new THREE.Mesh(geo,mat);o.position.set(x,y,z);o.castShadow=true;g.add(o);return o};
  add(new THREE.BoxGeometry(1.05,.48,3.7),paint,0,.58,.05);
  const nose=add(new THREE.ConeGeometry(.43,2.25,4),paint,0,.53,-2.72);
  nose.rotation.x=-Math.PI/2;nose.scale.set(1,.55,1);
@@ -164,8 +155,7 @@ function makeCar(color){
   const w=add(new THREE.CylinderGeometry(.43,.43,.34,24),tire,x,.45,z);
   w.rotation.z=Math.PI/2;wheels.push(w);
  }
- add(new THREE.BoxGeometry(.18,.2,.07),
- new THREE.MeshBasicMaterial({color:0xff1820}),0,.73,2.4);
+ add(new THREE.BoxGeometry(.18,.2,.07),new THREE.MeshBasicMaterial({color:0xff1820}),0,.73,2.4);
  return{group:g,wheels};
 }
 const playerObj=makeCar(0xd10d19),player=playerObj.group;scene.add(player);
@@ -173,7 +163,6 @@ const rivals=[0x1749bd,0xf28a18,0xeeeeee,0x13834e,0xf0c51b].map((c,i)=>{
  const car=makeCar(c);car.group.position.set(i%2?2.7:-2.7,0,-32-i*33);
  scene.add(car.group);return{car,z:-32-i*33,base:25+i*1.5,phase:i*1.7};
 });
-
 const rainCount=2600,rainPos=new Float32Array(rainCount*3);
 for(let i=0;i<rainCount;i++){
  rainPos[i*3]=(Math.random()-.5)*75;
@@ -182,9 +171,7 @@ for(let i=0;i<rainCount;i++){
 }
 const rainGeo=new THREE.BufferGeometry();
 rainGeo.setAttribute('position',new THREE.BufferAttribute(rainPos,3));
-scene.add(new THREE.Points(rainGeo,new THREE.PointsMaterial({
-color:0xd9ecf7,size:.105,transparent:true,opacity:.72,depthWrite:false})));
-
+scene.add(new THREE.Points(rainGeo,new THREE.PointsMaterial({color:0xd9ecf7,size:.105,transparent:true,opacity:.72,depthWrite:false})));
 const input={left:false,right:false,gas:false,brake:false};
 function bind(id,key){
  const el=$(id);
@@ -197,7 +184,6 @@ function bind(id,key){
  el.addEventListener('contextmenu',e=>e.preventDefault());
 }
 bind('left','left');bind('right','right');bind('gas','gas');bind('brake','brake');
-
 let speed=0,steer=0,travel=0,elapsed=0;
 const clock=new THREE.Clock();
 function animate(){
@@ -208,12 +194,16 @@ function animate(){
  if(input.brake)speed=Math.max(0,speed-48*dt);
  const steerTarget=(input.left?1:0)-(input.right?1:0);
  steer+=(steerTarget-steer)*Math.min(1,dt*7);
- player.position.x=THREE.MathUtils.clamp(
- player.position.x-steer*dt*(1.4+speed*.047),-5.5,5.5);
+ player.position.x=THREE.MathUtils.clamp(player.position.x-steer*dt*(1.4+speed*.047),-5.5,5.5);
  player.rotation.z=-steer*.045;player.rotation.y=-steer*.055;
  playerObj.wheels.forEach(w=>w.rotation.x+=speed*dt*.55);
- travel+=speed*dt*.78;
+ const dz=speed*dt*.78;
+ travel+=dz;
  moving.position.z=travel%198;
+ for(const chunk of chunks){
+  chunk.position.z+=dz;
+  if(chunk.position.z>CHUNK)chunk.position.z-=CHUNK*CHUNKS;
+ }
  let pos=1;
  rivals.forEach((r,i)=>{
   r.z+=(speed*.78-r.base)*dt;
@@ -221,10 +211,10 @@ function animate(){
   if(r.z<-5)pos++;
   r.car.group.position.z=r.z;
   r.car.group.position.x=(i%2?2.7:-2.7)+Math.sin(elapsed*.55+r.phase)*.38;
-   if(Math.abs(r.z)<4.0 && Math.abs(player.position.x-r.car.group.position.x)<2.35){
-speed=Math.min(speed,r.base/.78);
-player.position.x+=player.position.x<r.car.group.position.x?-.09:.09;
-   }
+  if(Math.abs(r.z)<4.0&&Math.abs(player.position.x-r.car.group.position.x)<2.35){
+   speed=Math.min(speed,r.base/.78);
+   player.position.x+=player.position.x<r.car.group.position.x?-.09:.09;
+  }
  });
  $('position').textContent='P'+Math.min(6,pos);
  const kmh=Math.round(speed*3.6);
