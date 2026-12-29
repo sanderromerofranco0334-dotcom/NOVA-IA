@@ -105,21 +105,35 @@ new THREE.MeshStandardMaterial({color:0x38291f}),treeCount);
 const crowns=[0x245b43,0x2c7050,0x39805b,0x4b9067].map((c,i)=>
 new THREE.InstancedMesh(new THREE.ConeGeometry(2.5-i*.42,4.2-i*.47,8),
 new THREE.MeshStandardMaterial({color:c,flatShading:true}),treeCount));
+const baseTrees=[];
+for(let i=0;i<170;i++){
+ baseTrees.push({
+  x:(i%2?1:-1)*(12+Math.random()*78),
+  z:18-Math.random()*198,
+  s:.75+Math.random()*1.65,
+  rot:Math.random()*6.28
+ });
+}
 for(let i=0;i<treeCount;i++){
- const x=(i%2?1:-1)*(12+Math.random()*78),z=18-Math.random()*1370;
- const s=.75+Math.random()*1.65,rot=Math.random()*6.28;
- const put=(m,y)=>{dummy.position.set(x,y*s,z);dummy.rotation.set(0,rot,0);
- dummy.scale.setScalar(s);dummy.updateMatrix();m.setMatrixAt(i,dummy.matrix)};
+ const b=baseTrees[i%170];
+ const z=b.z-Math.floor(i/170)*198;
+ const put=(m,y)=>{dummy.position.set(b.x,y*b.s,z);dummy.rotation.set(0,b.rot,0);
+ dummy.scale.setScalar(b.s);dummy.updateMatrix();m.setMatrixAt(i,dummy.matrix)};
  put(trunk,1.85);put(crowns[0],4.2);put(crowns[1],5.55);put(crowns[2],6.8);put(crowns[3],8);
 }
 moving.add(trunk,...crowns);
 
-for(let i=0;i<34;i++){
+for(let i=0;i<10;i++){
  const h=22+Math.random()*65;
- const m=new THREE.Mesh(new THREE.ConeGeometry(35+Math.random()*55,h,5),
- new THREE.MeshStandardMaterial({color:0x5d746e,flatShading:true}));
- m.position.set((i%2?1:-1)*(115+Math.random()*150),h*.48,-Math.random()*1400);
- moving.add(m);
+ const geo=new THREE.ConeGeometry(35+Math.random()*55,h,5);
+ const mat=new THREE.MeshStandardMaterial({color:0x5d746e,flatShading:true});
+ const x=(i%2?1:-1)*(115+Math.random()*150);
+ const z=-Math.random()*198;
+ for(let k=0;k<7;k++){
+  const m=new THREE.Mesh(geo,mat);
+  m.position.set(x,h*.48,z-k*198);
+  moving.add(m);
+ }
 }
 
 function makeCar(color){
